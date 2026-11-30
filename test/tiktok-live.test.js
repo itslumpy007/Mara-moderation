@@ -61,9 +61,21 @@ test('unsigned, invalid and unwatched events never queue a Discord alert',async 
   t.after(()=>store.close());
   const url = await listen(t,store);
   const valid = '{"unique_id":"first_creator","room_id":"7891234567891234567"}';
+  const warning=t.mock.method(console,'warn',()=>{});
   assert.equal((await fetch(url)).status,405);
+  const unsigned=await fetch(url,{method:'POST',body:valid});
+  assert.equal(unsigned.status,401);
   assert.equal((await fetch(url,{method:'POST',body:valid})).status,401);
+  const malformed=await fetch(url,{method:'POST',body:valid,headers:{'X-Webhook-Signature':'malformed signature'}});
+  assert.equal(malformed.status,401);
   assert.equal((await deliver(url,valid,'incorrect')).status,401);
+  assert.deepEqual(await unsigned.json(),{error:'Invalid signature.'});
+  assert.deepEqual(await malformed.json(),{error:'Invalid signature.'});
+  assert.deepEqual(warning.mock.calls.map(call=>call.arguments[0]),[
+    'Euler webhook signature rejected: missing x-webhook-signature header',
+    'Euler webhook signature rejected: unexpected x-webhook-signature format',
+    'Euler webhook signature rejected: signature does not match the request body and configured secret'
+  ]);
   assert.equal((await deliver(url,'{invalid}')).status,400);
   assert.equal((await deliver(url,JSON.stringify({event:'z'.repeat(140000)}))).status,413);
   assert.deepEqual(await (await deliver(url,valid.replace('first_creator','outsider'))).json(),{ignored:true});

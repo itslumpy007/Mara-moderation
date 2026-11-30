@@ -127,10 +127,21 @@ function activeTikTokLiveSettings(store, env) {
 }
 
 export function createTikTokLiveHandler({ env, store }) {
+  const lastSignatureWarning = new Map();
   return async (req, res) => {
     const reply = (status, content) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(content));
+    };
+    const rejectSignature = reason => {
+      const now = Date.now();
+      if (now - (lastSignatureWarning.get(reason) ?? -Infinity) >= 15000) {
+        lastSignatureWarning.set(reason, now);
+        const id = req.headers['x-railway-request-id'];
+        const request = typeof id === 'string' && /^[a-z0-9_-]{1,96}$/i.test(id) ? ' [request ' + id + ']' : '';
+        console.warn('Euler webhook signature rejected: ' + reason + request);
+      }
+      return reply(401, { error: 'Invalid signature.' });
     };
     if (!activeTikTokLiveSettings(store, env)) return reply(404, { error: 'Not found.' });
     if (req.method !== 'POST') {
@@ -138,8 +149,9 @@ export function createTikTokLiveHandler({ env, store }) {
       return reply(405, { error: 'POST required.' });
     }
     const signature = req.headers['x-webhook-signature'];
+    if (signature === undefined) return rejectSignature('missing x-webhook-signature header');
     if (typeof signature !== 'string' || !/^[0-9a-f]{64}$/i.test(signature)) {
-      return reply(401, { error: 'Invalid signature.' });
+      return rejectSignature('unexpected x-webhook-signature format');
     }
     if (Number(req.headers['content-length']) > maxBodyBytes) return reply(413, { error: 'Alert is too large.' });
     const chunks = [];
@@ -155,7 +167,7 @@ export function createTikTokLiveHandler({ env, store }) {
       chunks.push(chunk);
     }
     if (!timingSafeEqual(hmac.digest(), Buffer.from(signature, 'hex'))) {
-      return reply(401, { error: 'Invalid signature.' });
+      return rejectSignature('signature does not match the request body and configured secret');
     }
 
     let alert;
