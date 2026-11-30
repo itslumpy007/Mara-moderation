@@ -56,6 +56,18 @@ test('signed LIVE events from multiple creators go only to the configured channe
   assert.deepEqual(await (await deliver(url,first.replace(/4567/, '4568'))).json(),{queued:true});
 });
 
+test('hexadecimal LIVE signing keys work as text or bytes and reject a different key', async t => {
+  const store = createStore(':memory:');
+  t.after(()=>store.close());
+  const secret = 'a9'.repeat(32);
+  const url = await listen(t,store,{...env,EULER_WEBHOOK_SECRET:secret});
+  const body = '{"is_test":true}';
+  assert.deepEqual(await (await deliver(url,body,Buffer.from(secret,'hex'))).json(),{ignored:true});
+  assert.deepEqual(await (await deliver(url,body,secret)).json(),{ignored:true});
+  assert.equal((await deliver(url,body,Buffer.from('ab'.repeat(32),'hex'))).status,401);
+  assert.equal(store.queueSize(),0);
+});
+
 test('unsigned, invalid and unwatched events never queue a Discord alert',async t=>{
   const store = createStore(':memory:');
   t.after(()=>store.close());

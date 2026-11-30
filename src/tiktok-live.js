@@ -156,23 +156,28 @@ export function createTikTokLiveHandler({ env, store }) {
     if (Number(req.headers['content-length']) > maxBodyBytes) return reply(413, { error: 'Alert is too large.' });
     const chunks = [];
     let bytes = 0;
-    const hmac = createHmac('sha256', env.EULER_WEBHOOK_SECRET);
     for await (const chunk of req.iterator({ destroyOnReturn: false })) {
       bytes += chunk.length;
       if (bytes > maxBodyBytes) {
         req.resume();
         return reply(413, { error: 'Alert is too large.' });
       }
-      hmac.update(chunk);
       chunks.push(chunk);
     }
-    if (!timingSafeEqual(hmac.digest(), Buffer.from(signature, 'hex'))) {
+    const body = Buffer.concat(chunks, bytes);
+    const secret = env.EULER_WEBHOOK_SECRET;
+    const received = Buffer.from(signature, 'hex');
+    const matchesKey = key => timingSafeEqual(createHmac('sha256', key).update(body).digest(), received);
+    // A 32-byte alert signing key may be transported as 64 hexadecimal characters.
+    const matchesText = matchesKey(secret);
+    const matchesBytes = /^[a-f0-9]{64}$/i.test(secret) && matchesKey(Buffer.from(secret, 'hex'));
+    if (!matchesText && !matchesBytes) {
       return rejectSignature('signature does not match the request body and configured secret');
     }
 
     let alert;
     try {
-      alert = readAlert(Buffer.concat(chunks, bytes));
+      alert = readAlert(body);
     } catch {
       return reply(400, { error: 'Invalid TikTok LIVE alert.' });
     }
