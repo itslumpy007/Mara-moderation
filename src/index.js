@@ -1,3 +1,5 @@
+import { createTikTokLivePoller, tiktokPollInterval } from './tiktok-polling.js';
+import { eulerPollingConfigured } from './tiktok-live.js';
 import { createOnboarding } from './onboarding.js';
 import { panelTargetId } from './panel-target.js';
 import { postRulesPanel } from './rules.js';
@@ -256,6 +258,12 @@ client.once('clientReady',c=>{
   console.log(`Mara online as ${c.user.tag}`);
   void backupNow().catch(()=>console.error('Startup backup failed.'));
   void flushWelcomes();
+  if (eulerPollingConfigured(env)) {
+    const pollTikTok = createTikTokLivePoller({store,env});
+    const checkTikTok = () => { void pollTikTok().catch(() => console.error('TikTok LIVE poll could not finish.')); };
+    checkTikTok();
+    timers.push(setInterval(checkTikTok,tiktokPollInterval));
+  }
   void delivery.flush().catch(()=>console.error('Delivery queue processing failed.'));
   timers.push(setInterval(()=>{void flushWelcomes();},15000));
   timers.push(setInterval(()=>{void delivery.flush().catch(()=>console.error('Delivery queue processing failed.'));},15000));

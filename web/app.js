@@ -57,12 +57,24 @@ function renderTikTokLive(state){
  channel.replaceChildren(...options);
  channel.value=state.channelId;
  el('tiktok-live-creators').value=state.creators.join('\n');updateTikTokPreviewCreators();
+ const polling=state.providerMode==='polling';
+ el('tiktok-live-webhook-field').hidden=polling;
  el('tiktok-live-webhook').value=state.webhookUrl;
+ const pollStatus=el('tiktok-live-poll-status');
+ pollStatus.hidden=!polling;
+ if(polling){
+  const check=state.poll;
+  const statusLabels={live:'LIVE',offline:'offline',missing:'alert missing or disabled',unknown:'status unavailable',error:'check failed'};
+  const latest=check?new Date(check.checkedAt).toLocaleString():null;
+  pollStatus.textContent=check?.message||
+   (latest?'Last Euler check '+latest+'. '+check.results.map(item=>'@'+item.creator+' '+statusLabels[item.state]).join(' · ')
+    : 'Waiting for the first Euler check. Keep a LIVE alert enabled in Euler for each creator.');
+ }
  el('tiktok-live-enabled').checked=state.enabled;
- if(!state.providerConfigured)tiktokLiveMessage('Add EULER_WEBHOOK_SECRET in Railway to enable alerts.');
+ if(!state.providerConfigured)tiktokLiveMessage('Add EULER_API_KEY in Railway to enable alerts.');
  else if(!state.channelsAvailable)tiktokLiveMessage('Could not load Discord channels. Refresh to try again.',true);
  else if(state.enabled&&!state.channels.some(item=>item.id===state.channelId))tiktokLiveMessage('Alerts are enabled, but the selected channel is unavailable.',true);
- else tiktokLiveMessage(state.enabled?'Alerts enabled. Changes apply to new alerts.':'Alerts paused.');
+ else tiktokLiveMessage(state.enabled?(polling?'Alerts enabled. Mara checks Euler every six minutes.':'Alerts enabled. Changes apply to new alerts.'):'Alerts paused.');
 }
 async function refreshTikTokLive(){
  try{renderTikTokLive(await api('/api/tiktok-live'));el('tiktok-live-save').disabled=false;}

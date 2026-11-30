@@ -62,11 +62,11 @@ Failed welcomes stay queued across restarts and retry with increasing delays whi
 Mara keeps each creator’s latest TikTok LIVE alert in the Discord text channel you choose, including after their stream ends. When that creator goes live again, Mara deletes its previous alert and posts the new one. Other creators keep their own alerts. Euler Stream’s [Community plan](https://www.eulerstream.com/pricing) lists five creator alerts. Manage the creator list, destination channel, and pause toggle in Mara’s **TikTok LIVE** dashboard section.
 
 1. Keep Mara’s dashboard enabled and reachable over HTTPS. Choose the Discord channel and give Mara View Channel and Send Messages there.
-2. In Railway, set `EULER_WEBHOOK_SECRET` to the account webhook secret from Euler Stream. The secret stays in Railway.
+2. In Railway, set `EULER_API_KEY` to a key from the Euler Stream organization that owns your LIVE alerts. Deploy the variable change. The API key stays in Railway.
 3. Sign into Mara’s dashboard with Manage Server permission. Open **TikTok LIVE**, choose the Discord channel, add the creators, enable alerts, and save. Dashboard changes apply to new alerts. Existing Railway channel, creator, and enabled values are defaults until the first dashboard save.
-4. In Euler Stream, [create a LIVE alert](https://www.eulerstream.com/docs/sign-server/live-alerts) for each selected creator and paste the webhook URL shown in Mara’s dashboard as its target. In the target metadata, set `platformUsername` to that creator’s TikTok handle to identify deliveries that omit the handle. Update your Euler Stream subscriptions whenever you change the list in Mara.
+4. In Euler Stream, [create and enable a LIVE alert](https://www.eulerstream.com/docs/api/tiktok-live-alerts) for each selected creator. Mara checks the enabled alerts every six minutes, up to five creators. The TikTok LIVE section shows the most recent check and any missing alerts.
 5. Use **Preview alert** to see the message in the dashboard. Use **Send test alert** to post a labeled sample in the selected Discord channel. Both use the channel and creator currently selected in the form. Neither requires enabling alerts or configuring Euler Stream. Test posts stay separate from real alerts.
-6. Verify the first live alert in the selected channel. Mara queues signed alerts before acknowledging them and ignores repeat deliveries for the same livestream.
+6. Verify the first live alert in the selected channel. Mara queues each detected livestream once. The older signed webhook setup remains available when an API key is absent.
 
 ## Railway
 

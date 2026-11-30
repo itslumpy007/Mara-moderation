@@ -10,6 +10,7 @@ const settingsKey = 'tiktok-live:settings';
 const channelPattern = /^\d{17,20}$/;
 const normalizeCreators = values => [...new Set(values.map(handle))];
 const secretConfigured = env => Boolean(env.EULER_WEBHOOK_SECRET?.trim());
+export const eulerPollingConfigured = env => Boolean(env.EULER_API_KEY?.trim());
 const firstText = (...values) => values.find(value => typeof value === 'string' && value.length);
 
 function readAlert(body) {
@@ -96,8 +97,11 @@ export async function getTikTokLiveDashboard(store, env, guild, actor, base) {
   } catch {
     channelsAvailable = false;
   }
+  const polling = eulerPollingConfigured(env);
   return {
-    ...saved, providerConfigured: secretConfigured(env), channels, channelsAvailable,
+    ...saved, providerConfigured: polling || secretConfigured(env), channels, channelsAvailable,
+    providerMode: polling ? 'polling' : 'webhook',
+    poll: polling ? store.get('health:tiktok-poll') : null,
     webhookUrl: new URL(tiktokLivePath, base).href
   };
 }
@@ -110,7 +114,10 @@ export async function saveTikTokLiveSettings(store, env, guild, actor, input) {
   }
   const handles = normalizeCreators(creators);
   if (handles.some(value => !handlePattern.test(value))) throw Error('Enter TikTok usernames, one per line.');
-  if (enabled && !secretConfigured(env)) throw Error('Add EULER_WEBHOOK_SECRET in Railway before enabling alerts.');
+  if (enabled && !eulerPollingConfigured(env) && !secretConfigured(env)) {
+    throw Error('Add EULER_API_KEY in Railway before enabling alerts.');
+  }
+  if (eulerPollingConfigured(env) && handles.length > 5) throw Error('Choose up to five creators for Euler Community polling.');
   if (enabled && (!channelId || !handles.length)) throw Error('Choose a channel and add at least one creator.');
   if (channelId && (enabled || channelId !== getTikTokLiveSettings(store, env).channelId)) {
     await requireTikTokAlertChannel(guild, actor, channelId);
@@ -122,8 +129,17 @@ export async function saveTikTokLiveSettings(store, env, guild, actor, input) {
 
 function activeTikTokLiveSettings(store, env) {
   const saved = getTikTokLiveSettings(store, env);
-  if (saved.enabled && secretConfigured(env) && channelPattern.test(saved.channelId) && saved.creators.length &&
+  if (saved.enabled && channelPattern.test(saved.channelId) && saved.creators.length &&
     saved.creators.every(value => handlePattern.test(value))) return saved;
+}
+
+export function queueTikTokLiveAlert(store, env, username, roomId) {
+  const settings = activeTikTokLiveSettings(store, env);
+  if (!settings?.creators.includes(username) || !roomPattern.test(roomId)) return false;
+  const nonce = createHash('sha256').update('tiktok:' + username + ':' + roomId).digest('hex').slice(0, 24);
+  return store.enqueueTikTokLive(username, roomId, settings.channelId, {
+    ...tiktokLiveMessage(previewTikTokLiveAlert(username)), nonce, enforceNonce: true
+  });
 }
 
 export function createTikTokLiveHandler({ env, store }) {
@@ -143,7 +159,9 @@ export function createTikTokLiveHandler({ env, store }) {
       }
       return reply(401, { error: 'Invalid signature.' });
     };
-    if (!activeTikTokLiveSettings(store, env)) return reply(404, { error: 'Not found.' });
+    if (eulerPollingConfigured(env) || !secretConfigured(env) || !activeTikTokLiveSettings(store, env)) {
+      return reply(404, { error: 'Not found.' });
+    }
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
       return reply(405, { error: 'POST required.' });
@@ -184,13 +202,8 @@ export function createTikTokLiveHandler({ env, store }) {
     const settings = activeTikTokLiveSettings(store, env);
     if (!alert || !settings?.creators.includes(alert.username)) return reply(200, { ignored: true });
 
-    const { username, roomId } = alert;
-    const nonce = createHash('sha256').update('tiktok:' + username + ':' + roomId).digest('hex').slice(0, 24);
-    const payload = {
-      ...tiktokLiveMessage(previewTikTokLiveAlert(username)), nonce, enforceNonce: true
-    };
     try {
-      const queued = store.enqueueTikTokLive(username, roomId, settings.channelId, payload);
+      const queued = queueTikTokLiveAlert(store, env, alert.username, alert.roomId);
       return reply(200, { queued });
     } catch {
       console.error('TikTok LIVE alert could not enter the delivery queue.');

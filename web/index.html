@@ -13,7 +13,8 @@
 <div class="form-grid">
 <label for="tiktok-live-channel">Discord alert channel<select id="tiktok-live-channel"></select><small>Choose where Mara should post new LIVE alerts.</small></label>
 <label for="tiktok-live-creators">TikTok creators<textarea id="tiktok-live-creators" placeholder="@creator_one&#10;@creator_two" spellcheck="false" maxlength="14000"></textarea><small>Enter one TikTok username per line.</small></label>
-<label for="tiktok-live-webhook">Euler Stream webhook URL<input id="tiktok-live-webhook" type="url" readonly><small><a href="https://www.eulerstream.com/docs/sign-server/live-alerts">Add this target to each creator’s alert in Euler Stream</a>.</small></label>
+<label id="tiktok-live-webhook-field" for="tiktok-live-webhook">Euler Stream webhook URL<input id="tiktok-live-webhook" type="url" readonly><small><a href="https://www.eulerstream.com/docs/sign-server/live-alerts">Add this target to each creator’s alert in Euler Stream</a>.</small></label>
+<p id="tiktok-live-poll-status" role="status" hidden></p>
 <label class="tiktok-live-toggle" for="tiktok-live-enabled"><input id="tiktok-live-enabled" type="checkbox">Enable TikTok LIVE alerts</label>
 </div>
 <div class="form-footer"><p id="tiktok-live-status" role="status"></p><button id="tiktok-live-save" class="primary" type="submit">Save TikTok LIVE settings</button></div>
